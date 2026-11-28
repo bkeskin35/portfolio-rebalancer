@@ -1,1 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A guided portfolio builder: your money, your risk profile and the stocks you love become a clear buy, sell and hold plan.">
+<title>Portfolio Rebalancer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Jost:wght@300;400;500&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<style>
+/* Layout: a single calm column, one question per screen, like a guided consultation. Deliberately light-only (soft neutrals). */
+:root {
+  --ivory: #FAF7F2;
+  --oat: #F2ECE4;
+  --linen: #E6DDD2;
+  --mocha: #9C8370;
+  --mocha-deep: #7E6857;
+  --espresso: #3B3430;
+  --taupe: #8E847B;
+  --white: #FFFFFF;
+  --sage: #6F7D64;
+  --sage-bg: #E8ECE2;
+  --rose: #A2675C;
+  --rose-bg: #F3E4DF;
+  --sand-bg: #EFE9E1;
+  --serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --sans: "Jost", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--ivory); }
+body {
+  color: var(--espresso); font-family: var(--sans); font-weight: 300; font-size: 16px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+}
+.wrap { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
 
+/* header + progress */
+.brand { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.brand .name { font-family: var(--serif); font-size: 1.35rem; font-weight: 500; letter-spacing: 0.02em; }
+.brand .step-label { font-size: 0.72rem; letter-spacing: 0.22em; text-transform: uppercase; color: var(--taupe); }
+.progress { height: 2px; background: var(--linen); border-radius: 2px; overflow: hidden; }
+.progress > div { height: 100%; background: var(--mocha); width: 0; transition: width .45s ease; }
+
+/* screens */
+.screen { display: flex; flex-direction: column; gap: 22px; }
+.eyebrow { font-size: 0.72rem; letter-spacing: 0.28em; text-transform: uppercase; color: var(--taupe); margin: 0; }
+h1, h2 { font-family: var(--serif); font-weight: 400; margin: 0; text-wrap: balance; letter-spacing: 0.005em; }
+h1 { font-size: clamp(2.4rem, 7vw, 3.4rem); line-height: 1.05; }
+h2 { font-size: clamp(1.9rem, 5vw, 2.4rem); line-height: 1.1; }
+h3 { font-family: var(--serif); font-weight: 500; font-size: 1.4rem; margin: 0; }
+.lede { color: var(--taupe); font-size: 1.05rem; margin: 0; max-width: 34rem; }
+.small { font-size: 0.85rem; color: var(--taupe); margin: 0; }
+.italic { font-style: italic; }
+
+/* form */
+.field { display: flex; flex-direction: column; gap: 8px; }
+.field label, .label { font-size: 0.72rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--taupe); }
+input[type=text], input[type=number] {
+  font: 400 1.05rem var(--sans); color: var(--espresso); background: var(--white);
+  border: 1px solid var(--linen); border-radius: 12px; padding: 14px 16px; width: 100%; min-width: 0;
+}
+input:focus-visible, button:focus-visible { outline: 2px solid var(--mocha); outline-offset: 2px; }
+.money { position: relative; }
+.money span { position: absolute; left: 18px; top: 50%; transform: translateY(-50%); font-family: var(--serif); font-size: 1.8rem; color: var(--taupe); }
+.money input { font-family: var(--serif); font-size: 2.2rem; padding: 14px 18px 14px 44px; font-variant-numeric: tabular-nums; }
+.quick { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* choices */
+.choices { display: flex; flex-direction: column; gap: 10px; }
+.choice {
+  text-align: left; background: var(--white); border: 1px solid var(--linen); border-radius: 14px;
+  padding: 16px 18px; font: 300 1rem var(--sans); color: var(--espresso); cursor: pointer;
+  display: flex; flex-direction: column; gap: 2px; transition: border-color .2s, background .2s;
+}
+.choice:hover { border-color: var(--mocha); }
+.choice[aria-pressed="true"] { border-color: var(--mocha); background: var(--oat); box-shadow: inset 0 0 0 1px var(--mocha); }
+.choice .t { font-weight: 400; }
+.choice .d { font-size: 0.85rem; color: var(--taupe); }
+.q { display: flex; flex-direction: column; gap: 12px; padding-bottom: 8px; }
+.q + .q { border-top: 1px solid var(--linen); padding-top: 22px; }
+.q-title { font-family: var(--serif); font-size: 1.35rem; font-weight: 500; margin: 0; }
+
+/* chips */
+.group { display: flex; flex-direction: column; gap: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  border: 1px solid var(--linen); background: var(--white); color: var(--espresso); border-radius: 999px;
+  padding: 8px 14px; font: 300 0.9rem var(--sans); cursor: pointer; display: inline-flex; gap: 8px; align-items: baseline;
+}
+.chip b { font-weight: 500; letter-spacing: 0.04em; font-size: 0.8rem; }
+.chip:hover { border-color: var(--mocha); }
+.chip[aria-pressed="true"] { background: var(--mocha); border-color: var(--mocha); color: var(--ivory); }
+.addrow { display: flex; gap: 8px; }
+.addrow input { flex: 1; text-transform: uppercase; }
+
+/* buttons */
+.actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 6px; }
+.btn {
+  border-radius: 999px; padding: 14px 28px; font: 400 0.78rem var(--sans); letter-spacing: 0.18em; text-transform: uppercase;
+  cursor: pointer; border: 1px solid var(--mocha); transition: background .2s, color .2s;
+}
+.btn.primary { background: var(--espresso); border-color: var(--espresso); color: var(--ivory); }
+.btn.primary:hover { background: var(--mocha-deep); border-color: var(--mocha-deep); }
+.btn.primary:disabled { background: var(--linen); border-color: var(--linen); color: var(--taupe); cursor: not-allowed; }
+.btn.ghost { background: transparent; color: var(--espresso); }
+.btn.ghost:hover { background: var(--oat); }
+.link { background: none; border: 0; color: var(--taupe); font: 300 0.88rem var(--sans); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; padding: 4px 0; }
+.hint { font-size: 0.85rem; color: var(--rose); margin: 0; min-height: 1.3em; }
+
+/* holdings rows */
+.hrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; gap: 8px; align-items: center; }
+.hrow input[type=text] { text-transform: uppercase; }
+.x { background: none; border: 0; color: var(--taupe); font: 300 0.85rem var(--sans); cursor: pointer; padding: 8px; text-decoration: underline; text-underline-offset: 3px; }
+
+/* profile card */
+.profile { background: var(--white); border: 1px solid var(--linen); border-radius: 20px; padding: 26px; display: flex; flex-direction: column; gap: 14px; }
+.profile .pname { font-family: var(--serif); font-size: 2.6rem; line-height: 1; }
+.split { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--linen); }
+.split div { height: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 0.85rem; color: var(--taupe); }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: middle; }
+.scale { display: flex; gap: 6px; flex-wrap: wrap; }
+.scale .chip { font-size: 0.8rem; padding: 6px 12px; }
+
+/* results */
+.summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.stat { background: var(--white); border: 1px solid var(--linen); border-radius: 16px; padding: 14px 16px; min-width: 0; }
+.stat .k { font-size: 0.66rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--taupe); }
+.stat .v { font-family: var(--serif); font-size: 1.6rem; line-height: 1.2; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) { .summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .summary .stat:first-child { grid-column: span 2; } }
+
+.alloc { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 24px; align-items: center; }
+@media (max-width: 560px) { .alloc { grid-template-columns: minmax(0, 1fr); justify-items: center; } }
+.donut { width: 200px; max-width: 100%; aspect-ratio: 1; }
+.alist { display: flex; flex-direction: column; gap: 8px; width: 100%; min-width: 0; }
+.aitem { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; font-size: 0.92rem; align-items: baseline; }
+.aitem .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aitem .nm small { color: var(--taupe); margin-left: 6px; }
+.aitem .pc { color: var(--taupe); font-variant-numeric: tabular-nums; }
+.aitem .amt { font-variant-numeric: tabular-nums; min-width: 6.5em; text-align: right; }
+
+.trades { display: flex; flex-direction: column; border-top: 1px solid var(--linen); }
+.trade { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--linen); }
+.tag { font-size: 0.66rem; letter-spacing: 0.18em; text-transform: uppercase; text-align: center; padding: 5px 0; border-radius: 999px; font-weight: 400; }
+.tag.BUY { background: var(--sage-bg); color: var(--sage); }
+.tag.SELL { background: var(--rose-bg); color: var(--rose); }
+.tag.HOLD { background: var(--sand-bg); color: var(--taupe); }
+.tag.KEEP { background: var(--oat); color: var(--mocha-deep); }
+.trade .what { min-width: 0; }
+.trade .what .tk { font-weight: 400; letter-spacing: 0.04em; }
+.trade .what .why { font-size: 0.82rem; color: var(--taupe); }
+.trade .amt { font-family: var(--serif); font-size: 1.3rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.note { font-size: 0.8rem; color: var(--taupe); font-style: italic; border-top: 1px solid var(--linen); padding-top: 16px; margin: 0; }
+.toast { font-size: 0.85rem; color: var(--sage); min-height: 1.3em; margin: 0; }
+
+@media (prefers-reduced-motion: reduce) { .progress > div, .choice, .chip, .btn { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <span class="name">Portfolio Rebalancer</span>
+    <span class="step-label" id="stepLabel"></span>
+  </div>
+  <div class="progress" aria-hidden="true"><div id="bar"></div></div>
+  <main id="app" aria-live="polite"></main>
+</div>
+
+<script>
+(function () {
+  /* ---------------- Data ---------------- */
+  const PROFILES = [
+    { key: "conservative", name: "Conservative", stocks: 30, bonds: 60, cash: 10, maxOne: 4,
+      desc: "You value stability. Most of your money sits in bonds, with a smaller slice in stocks for gentle growth." },
+    { key: "moderate", name: "Moderate", stocks: 50, bonds: 45, cash: 5, maxOne: 6,
+      desc: "A careful balance. Half in stocks for growth, half in bonds to soften the bumps." },
+    { key: "balanced", name: "Balanced", stocks: 65, bonds: 32, cash: 3, maxOne: 8,
+      desc: "Growth first, with a real cushion. You can ride out dips without losing sleep." },
+    { key: "growth", name: "Growth", stocks: 80, bonds: 18, cash: 2, maxOne: 12,
+      desc: "You are investing for the long run and accept ups and downs for higher growth." },
+    { key: "aggressive", name: "Aggressive", stocks: 95, bonds: 5, cash: 0, maxOne: 20,
+      desc: "Almost everything in stocks. The highest growth potential, and the biggest swings." },
+  ];
+  const QUESTIONS = [
+    { id: "horizon", title: "When will you need this money?", opts: [
+      ["Within 2 years", "", 1], ["In 2 to 5 years", "", 2], ["In 5 to 10 years", "", 3], ["In more than 10 years", "", 4]] },
+    { id: "drop", title: "Your portfolio falls 20% in one month. You would…", opts: [
+      ["Sell everything", "I can't watch it fall", 1], ["Sell some", "To limit the damage", 2],
+      ["Wait it out", "Markets recover over time", 3], ["Buy more", "Prices are on sale", 4]] },
+    { id: "goal", title: "What matters most to you?", opts: [
+      ["Keeping my money safe", "", 1], ["A steady, modest return", "", 2], ["Balanced growth", "", 3], ["The highest growth possible", "", 4]] },
+    { id: "experience", title: "How familiar are you with investing?", opts: [
+      ["Brand new", "", 1], ["I know the basics", "", 2], ["I invest regularly", "", 3], ["Very experienced", "", 4]] },
+  ];
+  const STOCKS = [
+    ["Technology", [["AAPL", "Apple"], ["MSFT", "Microsoft"], ["NVDA", "Nvidia"], ["GOOGL", "Alphabet"], ["AMZN", "Amazon"], ["META", "Meta"], ["TSLA", "Tesla"], ["NFLX", "Netflix"]]],
+    ["Consumer & lifestyle", [["COST", "Costco"], ["KO", "Coca-Cola"], ["MCD", "McDonald's"], ["NKE", "Nike"], ["SBUX", "Starbucks"], ["DIS", "Disney"], ["ULTA", "Ulta Beauty"], ["LULU", "Lululemon"]]],
+    ["Health", [["LLY", "Eli Lilly"], ["JNJ", "Johnson & Johnson"], ["UNH", "UnitedHealth"], ["PFE", "Pfizer"]]],
+    ["Finance & energy", [["JPM", "JPMorgan"], ["V", "Visa"], ["MA", "Mastercard"], ["BRK.B", "Berkshire Hathaway"], ["XOM", "ExxonMobil"]]],
+    ["Funds (many stocks in one)", [["VOO", "S&P 500"], ["QQQ", "Nasdaq 100"], ["VXUS", "International"], ["SCHD", "Dividend stocks"]]],
+  ];
+  const NAMES = Object.fromEntries(STOCKS.flatMap(([, l]) => l));
+  const CORE = { t: "VTI", n: "Total US stock market fund" };
+  const BOND = { t: "BND", n: "Total bond market fund" };
+  const PALETTE = ["#9C8370", "#C7AE98", "#6F7D64", "#D4B8A8", "#5E4F45", "#A7B39A", "#B98F7E", "#E2D2C0", "#8E847B", "#CBBFA9"];
+  const STEPS = ["Welcome", "Your money", "Your comfort with risk", "Your profile", "Stocks you like", "What you own", "Your plan"];
+
+  /* ---------------- State ---------------- */
+  const blank = () => ({ step: 0, name: "", amount: 10000, owns: null, answers: {}, profile: null, picks: [], holdings: [{ t: "", v: "" }] });
+  let S = blank();
+  try { const saved = JSON.parse(localStorage.getItem("pr-wizard-v1") || "null"); if (saved && typeof saved === "object") S = Object.assign(blank(), saved); } catch (e) {}
+  const save = () => { try { localStorage.setItem("pr-wizard-v1", JSON.stringify(S)); } catch (e) {} };
+
+  const $ = (s, r = document) => r.querySelector(s);
+  const app = $("#app");
+  const money = (n, d = 0) => "$" + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const num = (v) => { const x = parseFloat(String(v).replace(/[^0-9.]/g, "")); return isFinite(x) && x > 0 ? x : 0; };
+
+  function scoreProfile() {
+    const vals = QUESTIONS.map((q) => S.answers[q.id]).filter(Boolean);
+    if (vals.length < QUESTIONS.length) return null;
+    const s = vals.reduce((a, b) => a + b, 0); // 4..16
+    return s <= 6 ? "conservative" : s <= 9 ? "moderate" : s <= 12 ? "balanced" : s <= 14 ? "growth" : "aggressive";
+  }
+  const profile = () => PROFILES.find((p) => p.key === (S.profile || scoreProfile())) || PROFILES[2];
+
+  /* ---------------- Plan engine ---------------- */
+  function buildPlan() {
+    const P = profile();
+    const cashIn = num(S.amount);
+    const owned = S.owns ? S.holdings.map((h) => ({ t: String(h.t).trim().toUpperCase(), v: num(h.v) })).filter((h) => h.t && h.v > 0) : [];
+    const current = {};
+    owned.forEach((h) => (current[h.t] = (current[h.t] || 0) + h.v));
+    const total = cashIn + owned.reduce((a, h) => a + h.v, 0);
+
+    // target weights (%)
+    const picks = S.picks.filter((t) => t !== CORE.t && t !== BOND.t);
+    const per = picks.length ? Math.min(P.maxOne, P.stocks / picks.length) : 0;
+    const coreW = Math.max(0, P.stocks - per * picks.length);
+    const targets = [];
+    picks.forEach((t) => targets.push({ t, n: NAMES[t] || t, w: per, kind: "Your pick" }));
+    if (coreW > 0.01) targets.push({ t: CORE.t, n: CORE.n, w: coreW, kind: "Diversified base" });
+    if (P.bonds > 0) targets.push({ t: BOND.t, n: BOND.n, w: P.bonds, kind: "Stability" });
+    if (P.cash > 0) targets.push({ t: "CASH", n: "Cash savings", w: P.cash, kind: "Safety cushion" });
+    targets.forEach((x, i) => { x.value = (total * x.w) / 100; x.color = x.t === "CASH" ? "#E6DDD2" : PALETTE[i % PALETTE.length]; });
+
+    // trades
+    const band = Math.max(total * 0.01, 25);
+    const trades = [];
+    const tmap = Object.fromEntries(targets.map((x) => [x.t, x]));
+    const all = [...new Set([...targets.map((x) => x.t), ...Object.keys(current)])].filter((t) => t !== "CASH");
+    all.forEach((t) => {
+      const tgt = tmap[t] ? tmap[t].value : 0, cur = current[t] || 0, diff = tgt - cur;
+      let act, why;
+      if (!tmap[t]) { act = "SELL"; why = "Not part of your plan"; }
+      else if (Math.abs(diff) < band && cur > 0) { act = "HOLD"; why = "Already close to target"; }
+      else if (diff > 0) { act = "BUY"; why = cur > 0 ? "Top up to target" : tmap[t].kind; }
+      else { act = "SELL"; why = "Trim back to target"; }
+      trades.push({ act, t, n: tmap[t] ? tmap[t].n : (NAMES[t] || "Current holding"), amount: act === "HOLD" ? 0 : Math.abs(diff), why, after: act === "HOLD" ? cur : tgt });
+    });
+    const buys = trades.filter((x) => x.act === "BUY").reduce((a, x) => a + x.amount, 0);
+    const sells = trades.filter((x) => x.act === "SELL").reduce((a, x) => a + x.amount, 0);
+    const keepCash = Math.max(0, cashIn + sells - buys);
+    const order = { SELL: 0, BUY: 1, HOLD: 2 };
+    trades.sort((a, b) => order[a.act] - order[b.act] || b.amount - a.amount);
+    if (keepCash >= 1) trades.push({ act: "KEEP", t: "CASH", n: "Cash savings", amount: keepCash, why: "Leave in a savings account", after: keepCash });
+    return { P, total, cashIn, targets, trades, buys, sells, keepCash, owned };
+  }
+
+  /* ---------------- Rendering ---------------- */
+  function go(step) {
+    if (step === 5 && !S.owns) step = S.step < 5 ? 6 : 4; // skip "what you own" if nothing owned
+    S.step = Math.max(0, Math.min(STEPS.length - 1, step));
+    save(); render(); window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function header() {
+    $("#stepLabel").textContent = S.step === 0 ? "" : `Step ${S.step} of ${STEPS.length - 1}`;
+    $("#bar").style.width = (S.step / (STEPS.length - 1)) * 100 + "%";
+  }
+  const nav = (backLabel, nextLabel, nextDisabled) => `
+    <div class="actions">
+      ${backLabel ? `<button class="btn ghost" id="back" type="button">${backLabel}</button>` : "<span></span>"}
+      <button class="btn primary" id="next" type="button" ${nextDisabled ? "disabled" : ""}>${nextLabel}</button>
+    </div><p class="hint" id="hint"></p>`;
+  function bindNav(onNext) {
+    const b = $("#back"); if (b) b.onclick = () => go(S.step - 1);
+    $("#next").onclick = onNext;
+  }
+
+  const screens = {
+    0() {
+      app.innerHTML = `<section class="screen">
+        <p class="eyebrow">A guided portfolio in five questions</p>
+        <h1>Invest with intention.</h1>
+        <p class="lede">Tell us how much you'd like to invest, how you feel about risk, and the companies you love. We'll shape a portfolio around you, show exactly what to buy, sell and hold, and you can save it as a PDF.</p>
+        <div class="field"><label for="name">Your first name (optional, for your PDF)</label>
+          <input type="text" id="name" maxlength="40" value="${esc(S.name)}" placeholder="e.g. Sophie" autocomplete="given-name"></div>
+        ${nav("", "Begin")}
+      </section>`;
+      $("#name").oninput = (e) => { S.name = e.target.value; save(); };
+      bindNav(() => go(1));
+    },
+    1() {
+      app.innerHTML = `<section class="screen">
+        <p class="eyebrow">Your money</p>
+        <h2>How much would you like to invest?</h2>
+        <div class="field"><label for="amt">New money to invest</label>
+          <div class="money"><span>$</span><input type="number" id="amt" min="0" step="100" inputmode="decimal" value="${esc(S.amount)}"></div></div>
+        <div class="quick">${[1000, 5000, 10000, 25000, 50000].map((v) => `<button class="chip" type="button" data-v="${v}">${money(v)}</button>`).join("")}</div>
+        <div class="q"><p class="q-title">Do you already own any investments?</p>
+          <div class="choices">
+            <button class="choice" type="button" data-own="0" aria-pressed="${S.owns === false}"><span class="t">No, I'm starting fresh</span></button>
+            <button class="choice" type="button" data-own="1" aria-pressed="${S.owns === true}"><span class="t">Yes, I already own some</span><span class="d">We'll include them and tell you what to sell or keep</span></button>
+          </div></div>
+        ${nav("Back", "Continue")}
+      </section>`;
+      $("#amt").oninput = (e) => { S.amount = e.target.value; save(); };
+      app.querySelectorAll("[data-v]").forEach((b) => (b.onclick = () => { S.amount = +b.dataset.v; $("#amt").value = S.amount; save(); }));
+      app.querySelectorAll("[data-own]").forEach((b) => (b.onclick = () => { S.owns = b.dataset.own === "1"; save(); render(); }));
+      bindNav(() => {
+        if (S.owns === null) return ($("#hint").textContent = "Choose whether you already own investments.");
+        if (!num(S.amount) && !S.owns) return ($("#hint").textContent = "Enter an amount to invest.");
+        go(2);
+      });
+    },
+    2() {
+      app.innerHTML = `<section class="screen">
+        <p class="eyebrow">Your comfort with risk</p>
+        <h2>A few honest questions.</h2>
+        <p class="lede">There are no wrong answers. This simply tells us how much movement you're comfortable with.</p>
+        ${QUESTIONS.map((q) => `<div class="q"><p class="q-title">${q.title}</p><div class="choices">
+          ${q.opts.map(([t, d, v]) => `<button class="choice" type="button" data-q="${q.id}" data-val="${v}" aria-pressed="${S.answers[q.id] === v}"><span class="t">${t}</span>${d ? `<span class="d">${d}</span>` : ""}</button>`).join("")}
+        </div></div>`).join("")}
+        ${nav("Back", "See my profile")}
+      </section>`;
+      app.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => {
+        S.answers[b.dataset.q] = +b.dataset.val; S.profile = null; save();
+        b.parentElement.querySelectorAll(".choice").forEach((x) => x.setAttribute("aria-pressed", x === b));
+      }));
+      bindNav(() => {
+        const missing = QUESTIONS.filter((q) => !S.answers[q.id]).length;
+        if (missing) return ($("#hint").textContent = `Answer ${missing === 1 ? "the last question" : "all " + missing + " remaining questions"} to continue.`);
+        go(3);
+      });
+    },
+    3() {
+      const P = profile();
+      app.innerHTML = `<section class="screen">
+        <p class="eyebrow">Your profile</p>
+        <h2>You're a ${P.name.toLowerCase()} investor.</h2>
+        <div class="profile">
+          <span class="pname">${P.name}</span>
+          <p class="lede">${P.desc}</p>
+          <div class="split" aria-label="${P.stocks}% stocks, ${P.bonds}% bonds, ${P.cash}% cash">
+            <div style="width:${P.stocks}%;background:var(--mocha)"></div><div style="width:${P.bonds}%;background:#A7B39A"></div><div style="width:${P.cash}%;background:var(--linen)"></div>
+          </div>
+          <div class="legend">
+            <span><i class="dot" style="background:var(--mocha)"></i>${P.stocks}% stocks</span>
+            <span><i class="dot" style="background:#A7B39A"></i>${P.bonds}% bonds</span>
+            <span><i class="dot" style="background:var(--linen)"></i>${P.cash}% cash</span>
+          </div>
+        </div>
+        <div class="group"><span class="label">Feel differently? Choose another</span>
+          <div class="scale">${PROFILES.map((p) => `<button class="chip" type="button" data-p="${p.key}" aria-pressed="${p.key === P.key}">${p.name}</button>`).join("")}</div></div>
+        ${nav("Back", "Choose my stocks")}
+      </section>`;
+      app.querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => { S.profile = b.dataset.p; save(); render(); }));
+      bindNav(() => go(4));
+    },
+    4() {
+      const P = profile();
+      const custom = S.picks.filter((t) => !NAMES[t]);
+      app.innerHTML = `<section class="screen">
+        <p class="eyebrow">Stocks you like</p>
+        <h2>Which companies do you love?</h2>
+        <p class="lede">Pick as many as you like. We'll give each a fair share of your ${P.stocks}% in stocks, with at most ${P.maxOne}% in any one company, and place the rest in a broad market fund for balance.</p>
+        ${STOCKS.map(([g, list]) => `<div class="group"><span class="label">${g}</span><div class="chips">
+          ${list.map(([t, n]) => `<button class="chip" type="button" data-t="${t}" aria-pressed="${S.picks.includes(t)}">${n} <b>${t}</b></button>`).join("")}
+        </div></div>`).join("")}
+        <div class="group"><span class="label">Another company? Type its ticker</span>
+          <div class="addrow"><input type="text" id="custom" maxlength="10" placeholder="e.g. HD" autocomplete="off"><button class="btn ghost" id="addT" type="button">Add</button></div>
+          <div class="chips" id="customChips">${custom.map((t) => `<button class="chip" type="button" data-t="${esc(t)}" aria-pressed="true">${esc(t)} <b>remove</b></button>`).join("")}</div>
+        </div>
+        <p class="small italic" id="count">${S.picks.length ? `${S.picks.length} selected` : "None selected yet. You can also continue without picks: we'll use a broad market fund."}</p>
+        ${nav("Back", S.owns ? "Continue" : "Create my plan")}
+      </section>`;
+      const toggle = (t) => { S.picks = S.picks.includes(t) ? S.picks.filter((x) => x !== t) : [...S.picks, t]; save(); render(); };
+      app.querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => toggle(b.dataset.t)));
+      const add = () => {
+        const t = $("#custom").value.trim().toUpperCase().replace(/[^A-Z0-9.\-]/g, "");
+        if (!t) return;
+        if (!S.picks.includes(t)) S.picks.push(t);
+        save(); render();
+      };
+      $("#addT").onclick = add;
+      $("#custom").onkeydown = (e) => { if (e.key === "Enter") add(); };
+      bindNav(() => go(5));
+    },
+    5() {
+      app.innerHTML = `<section class="screen">
+        <p class="eyebrow">What you own</p>
+        <h2>Tell us what's already in your account.</h2>
+        <p class="lede">For each investment, write its ticker and what it's worth today in dollars. You'll find both in your brokerage app.</p>
+        <div class="group" id="rows">
+          <div class="hrow"><span class="label">Ticker</span><span class="label">Value today</span><span></span></div>
+          ${S.holdings.map((h, i) => `<div class="hrow">
+            <input type="text" aria-label="Ticker" data-i="${i}" data-k="t" value="${esc(h.t)}" placeholder="AAPL" maxlength="10">
+            <input type="number" aria-label="Value in dollars" data-i="${i}" data-k="v" value="${esc(h.v)}" placeholder="2500" min="0" inputmode="decimal">
+            <button class="x" type="button" data-del="${i}">Remove</button></div>`).join("")}
+        </div>
+        <div><button class="link" id="addH" type="button">Add another investment</button></div>
+        ${nav("Back", "Create my plan")}
+      </section>`;
+      app.querySelectorAll("input[data-i]").forEach((el) => (el.oninput = () => { S.holdings[+el.dataset.i][el.dataset.k] = el.value; save(); }));
+      app.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { S.holdings.splice(+b.dataset.del, 1); if (!S.holdings.length) S.holdings.push({ t: "", v: "" }); save(); render(); }));
+      $("#addH").onclick = () => { S.holdings.push({ t: "", v: "" }); save(); render(); app.querySelector(`input[data-i="${S.holdings.length - 1}"]`).focus(); };
+      bindNav(() => {
+        const filled = S.holdings.filter((h) => String(h.t).trim() && num(h.v)).length;
+        if (!filled && !num(S.amount)) return ($("#hint").textContent = "Add at least one investment with its value, or go back and enter new money.");
+        go(6);
+      });
+    },
+    6() {
+      const plan = buildPlan();
+      const { P, total, targets, trades, buys, sells, keepCash } = plan;
+      // donut
+      let acc = 0; const R = 70, C = 2 * Math.PI * R;
+      const arcs = targets.map((x) => { const len = (x.w / 100) * C; const s = `<circle r="${R}" cx="100" cy="100" fill="none" stroke="${x.color}" stroke-width="26" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-acc}" transform="rotate(-90 100 100)"></circle>`; acc += len; return s; }).join("");
+      const who = S.name.trim() ? esc(S.name.trim()) + "'s" : "Your";
+      app.innerHTML = `<section class="screen">
+        <p class="eyebrow">${P.name} profile</p>
+        <h2>${who} portfolio.</h2>
+        <div class="summary">
+          <div class="stat"><div class="k">Portfolio value</div><div class="v">${money(total)}</div></div>
+          <div class="stat"><div class="k">To buy</div><div class="v">${money(buys)}</div></div>
+          <div class="stat"><div class="k">To sell</div><div class="v">${money(sells)}</div></div>
+        </div>
+
+        <h3>Your mix</h3>
+        <div class="alloc">
+          <svg class="donut" viewBox="0 0 200 200" role="img" aria-label="Portfolio allocation chart">
+            <circle r="${R}" cx="100" cy="100" fill="none" stroke="var(--linen)" stroke-width="26"></circle>${arcs}
+            <text x="100" y="96" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-size="30" fill="#3B3430">${P.stocks}%</text>
+            <text x="100" y="118" text-anchor="middle" font-family="Jost, sans-serif" font-size="10" letter-spacing="2" fill="#8E847B">IN STOCKS</text>
+          </svg>
+          <div class="alist">${targets.map((x) => `<div class="aitem"><span class="nm"><i class="dot" style="background:${x.color}"></i>${x.t === "CASH" ? "Cash" : esc(x.t)}<small>${esc(x.n)}</small></span><span class="pc">${x.w.toFixed(1)}%</span><span class="amt">${money(x.value)}</span></div>`).join("")}</div>
+        </div>
+
+        <h3>What to do</h3>
+        <div class="trades">${trades.map((x) => `<div class="trade">
+          <span class="tag ${x.act}">${x.act === "KEEP" ? "Keep" : x.act}</span>
+          <span class="what"><span class="tk">${x.t === "CASH" ? "Cash" : esc(x.t)}</span> <span class="why">· ${esc(x.n)}</span><br><span class="why">${esc(x.why)}</span></span>
+          <span class="amt">${x.act === "HOLD" ? "—" : money(x.amount)}</span></div>`).join("")}</div>
+        <p class="small">Amounts are in dollars. Most brokerage apps let you buy by dollar amount, so you don't need to work out shares.${keepCash >= 1 ? ` ${money(keepCash)} stays in cash as your safety cushion.` : ""}</p>
+
+        <div class="actions">
+          <button class="btn ghost" id="back" type="button">Edit my answers</button>
+          <button class="btn primary" id="pdf" type="button">Download PDF</button>
+        </div>
+        <p class="toast" id="toast"></p>
+        <div><button class="link" id="restart" type="button">Start over</button></div>
+        <p class="note">This plan is generated by a simple rule-based model from your answers. It is for education only, not personal financial advice. It does not account for taxes, fees or your full financial situation. Investing involves risk, including loss of money.</p>
+      </section>`;
+      $("#back").onclick = () => go(S.owns ? 5 : 4);
+      $("#pdf").onclick = () => makePDF(plan);
+      $("#restart").onclick = () => { S = blank(); save(); render(); };
+    },
+  };
+
+  function render() { header(); screens[S.step](); }
+
+  /* ---------------- PDF ---------------- */
+  function makePDF(plan) {
+    const toast = $("#toast");
+    try {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ unit: "pt", format: "a4" });
+      const W = doc.internal.pageSize.getWidth(), M = 56;
+      const mocha = [156, 131, 112], esp = [59, 52, 48], taupe = [142, 132, 123], linen = [230, 221, 210], ivory = [250, 247, 242];
+      doc.setFillColor(...ivory); doc.rect(0, 0, W, doc.internal.pageSize.getHeight(), "F");
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...taupe);
+      doc.text("PORTFOLIO REBALANCER", M, 60, { charSpace: 2 });
+      doc.text(new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }).toUpperCase(), W - M, 60, { align: "right", charSpace: 1 });
+      doc.setFont("times", "normal"); doc.setFontSize(32); doc.setTextColor(...esp);
+      doc.text((S.name.trim() ? S.name.trim() + "'s" : "Your") + " portfolio", M, 108);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...taupe);
+      doc.text(`${plan.P.name} profile  ·  ${plan.P.stocks}% stocks  ·  ${plan.P.bonds}% bonds  ·  ${plan.P.cash}% cash`, M, 130);
+      // stats
+      const stats = [["PORTFOLIO VALUE", money(plan.total)], ["TO BUY", money(plan.buys)], ["TO SELL", money(plan.sells)]];
+      const bw = (W - 2 * M - 20) / 3;
+      stats.forEach(([k, v], i) => {
+        const x = M + i * (bw + 10);
+        doc.setDrawColor(...linen); doc.setFillColor(255, 255, 255); doc.roundedRect(x, 150, bw, 58, 8, 8, "FD");
+        doc.setFontSize(7); doc.setTextColor(...taupe); doc.text(k, x + 14, 170, { charSpace: 1.2 });
+        doc.setFont("times", "normal"); doc.setFontSize(18); doc.setTextColor(...esp); doc.text(v, x + 14, 195);
+        doc.setFont("helvetica", "normal");
+      });
+      // allocation bar
+      let x0 = M; const barW = W - 2 * M;
+      plan.targets.forEach((t) => { const w = (t.w / 100) * barW; const c = t.color.match(/\w\w/g).map((h) => parseInt(h, 16)); doc.setFillColor(...c); doc.rect(x0, 232, w, 8, "F"); x0 += w; });
+      const tbl = (startY, title, head, body, colStyles) => {
+        doc.setFont("times", "normal"); doc.setFontSize(16); doc.setTextColor(...esp); doc.text(title, M, startY);
+        doc.autoTable({
+          startY: startY + 10, head: [head], body, margin: { left: M, right: M }, theme: "plain",
+          styles: { font: "helvetica", fontSize: 9.5, textColor: esp, cellPadding: { top: 7, bottom: 7, left: 4, right: 4 }, lineColor: linen, lineWidth: { bottom: 0.6 } },
+          headStyles: { fontSize: 7, textColor: taupe, fontStyle: "normal", lineWidth: { bottom: 0.8 }, lineColor: mocha },
+          columnStyles: colStyles,
+          didParseCell: (d) => {
+            if (d.section === "body" && d.column.index === 0 && head[0] === "ACTION") {
+              const v = d.cell.raw; d.cell.styles.textColor = v === "BUY" ? [111, 125, 100] : v === "SELL" ? [162, 103, 92] : taupe; d.cell.styles.fontStyle = "bold";
+            }
+          },
+        });
+        return doc.lastAutoTable.finalY;
+      };
+      let y = tbl(272, "Your mix", ["INVESTMENT", "NAME", "SHARE", "AMOUNT"],
+        plan.targets.map((t) => [t.t === "CASH" ? "Cash" : t.t, t.n, t.w.toFixed(1) + "%", money(t.value)]),
+        { 2: { halign: "right" }, 3: { halign: "right" } });
+      y = tbl(y + 34, "What to do", ["ACTION", "INVESTMENT", "WHY", "AMOUNT"],
+        plan.trades.map((t) => [t.act === "KEEP" ? "KEEP" : t.act, t.t === "CASH" ? "Cash" : `${t.t}  ${t.n}`, t.why, t.act === "HOLD" ? "-" : money(t.amount)]),
+        { 3: { halign: "right" } });
+      doc.setFontSize(7.5); doc.setTextColor(...taupe); doc.setFont("helvetica", "italic");
+      const disc = doc.splitTextToSize("This plan is generated by a simple rule-based model from your answers. It is for education only, not personal financial advice. It does not account for taxes, fees or your full financial situation. Investing involves risk, including loss of money.", W - 2 * M);
+      const ph = doc.internal.pageSize.getHeight();
+      if (y + 40 > ph - 40) { doc.addPage(); doc.setFillColor(...ivory); doc.rect(0, 0, W, ph, "F"); y = 40; }
+      doc.text(disc, M, Math.max(y + 36, ph - 70));
+      const fname = (S.name.trim() ? S.name.trim().replace(/[^a-z0-9]+/gi, "-").toLowerCase() + "-" : "") + "portfolio.pdf";
+      doc.save(fname);
+      toast.textContent = "Your PDF is downloading.";
+      return doc;
+    } catch (e) {
+      toast.style.color = "var(--rose)";
+      toast.textContent = "The PDF couldn't be created here. It works once the site is on your own web address.";
+    }
+  }
+  window.__makePDF = () => makePDF(buildPlan());
+
+  render();
+})();
+</script>
+</body>
+</html>
